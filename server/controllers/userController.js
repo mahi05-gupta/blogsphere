@@ -1,3 +1,4 @@
+
 const fs = require("fs");
 const path = require("path");
 const User = require("../models/User");
@@ -16,9 +17,6 @@ const removeFile = (filePath) => {
   if (!filePath) return;
 
   try {
-    // filePath is normally like:
-    // /uploads/profile-123.jpg
-
     const cleanPath = filePath.replace(/^[/\\]+/, "");
 
     const absolutePath = path.join(
@@ -235,7 +233,6 @@ const updateProfile = async (req, res, next) => {
         req.file.filename
       );
 
-      // Remove old profile picture
       if (user.profilePic) {
         console.log(
           "REMOVING OLD PROFILE PIC:",
@@ -245,7 +242,6 @@ const updateProfile = async (req, res, next) => {
         removeFile(user.profilePic);
       }
 
-      // Save new profile picture path
       user.profilePic = `/uploads/${req.file.filename}`;
 
       console.log(
@@ -356,14 +352,18 @@ const toggleFollow = async (req, res, next) => {
     await targetUser.save();
     await currentUser.save();
 
-    // Log a notification only when FOLLOWING (not unfollowing).
     if (!alreadyFollowing) {
       Notification.create({
         type: "follow",
         sender: req.user._id,
         recipient: targetUser._id,
         message: `${req.user.name} started following you.`,
-      }).catch((err) => console.error("NOTIFICATION ERROR (follow):", err));
+      }).catch((err) =>
+        console.error(
+          "NOTIFICATION ERROR (follow):",
+          err
+        )
+      );
     }
 
     return res.status(200).json({
@@ -417,10 +417,10 @@ const getFollowers = async (req, res, next) => {
 
 const getFollowing = async (req, res, next) => {
   try {
-    const user = await User.findById(req.params.id).populate(
-      "following",
-      "name profilePic bio"
-    );
+    const user = await User.findById(req.params.id).populate({
+      path: "following",
+      select: "name profilePic bio followers",
+    });
 
     if (!user) {
       return res.status(404).json({
@@ -437,6 +437,12 @@ const getFollowing = async (req, res, next) => {
         name: f.name,
         profilePic: f.profilePic,
         bio: f.bio,
+        isFollowedByMe: req.user
+          ? f.followers.some(
+              (id) =>
+                id.toString() === req.user._id.toString()
+            )
+          : false,
       })),
     });
   } catch (err) {
@@ -574,9 +580,6 @@ const getRecommendations = async (
 // =====================================================
 // GET MY DASHBOARD STATS
 // =====================================================
-// Aggregates across ALL of the current user's posts (not just a paginated
-// page of them) so the Dashboard's headline numbers are accurate even for
-// users with more posts than a single page would return.
 
 const getMyStats = async (req, res, next) => {
   try {
@@ -618,15 +621,14 @@ const getMyStats = async (req, res, next) => {
 };
 
 // =====================================================
-// GET MY RECENT ACTIVITY (for the Dashboard)
+// GET MY RECENT ACTIVITY
 // =====================================================
-// Backed by the same Notification collection used by the notification
-// bell — this just reads it without touching "read" status, so opening
-// the Dashboard never marks anything as read.
 
 const getMyActivity = async (req, res, next) => {
   try {
-    const items = await Notification.find({ recipient: req.user._id })
+    const items = await Notification.find({
+      recipient: req.user._id,
+    })
       .sort({ createdAt: -1 })
       .limit(5)
       .populate("sender", "name profilePic")
@@ -634,7 +636,7 @@ const getMyActivity = async (req, res, next) => {
       .populate("comment", "text");
 
     const activity = items
-      .filter((item) => item.sender) // skip if the sender account was deleted
+      .filter((item) => item.sender)
       .map((item) => ({
         id: item._id,
         type: item.type,
