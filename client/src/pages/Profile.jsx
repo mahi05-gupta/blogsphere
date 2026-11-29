@@ -240,7 +240,7 @@ function Profile() {
       setRecommendations([]);
       setRecommendationsError(
         err.response?.data?.message ||
-          "Couldn't load recommendations right now."
+        "Couldn't load recommendations right now."
       );
     } finally {
       setLoadingRecommendations(false);
@@ -297,7 +297,7 @@ function Profile() {
 
       toast.error(
         err.response?.data?.message ||
-          "Couldn't update follow status."
+        "Couldn't update follow status."
       );
     } finally {
       setFollowBusy(false);
@@ -326,16 +326,16 @@ function Profile() {
       const users = Array.isArray(response)
         ? response
         : response?.[type] ||
-          response?.users ||
-          response?.data ||
-          [];
+        response?.users ||
+        response?.data ||
+        [];
 
       setConnectionUsers(Array.isArray(users) ? users : []);
     } catch (err) {
       console.error(`FAILED TO LOAD ${type}:`, err);
       toast.error(
         err.response?.data?.message ||
-          `Couldn't load ${type}.`
+        `Couldn't load ${type}.`
       );
       setConnectionUsers([]);
     } finally {
@@ -375,7 +375,7 @@ function Profile() {
       [userId]: true,
     }));
 
-    // Optimistic update
+    // Immediately update the button.
     setConnectionUsers((prev) =>
       prev.map((user) =>
         String(user._id) === String(userId)
@@ -384,6 +384,17 @@ function Profile() {
       )
     );
 
+    // Immediately update Following count on own profile.
+    if (isOwnProfile) {
+      setProfile((prev) => ({
+        ...prev,
+        followingCount: Math.max(
+          0,
+          (prev.followingCount || 0) + (wasFollowing ? -1 : 1)
+        ),
+      }));
+    }
+
     try {
       const updated = await toggleFollow(userId);
 
@@ -391,12 +402,13 @@ function Profile() {
         setConnectionUsers((prev) =>
           prev.map((user) =>
             String(user._id) === String(userId)
-              ? { ...user, ...updated }
+              ? { ...user, ...updated, isFollowedByMe: !wasFollowing }
               : user
           )
         );
       }
     } catch (err) {
+      // Restore button if request fails.
       setConnectionUsers((prev) =>
         prev.map((user) =>
           String(user._id) === String(userId)
@@ -405,9 +417,20 @@ function Profile() {
         )
       );
 
+      // Restore Following count.
+      if (isOwnProfile) {
+        setProfile((prev) => ({
+          ...prev,
+          followingCount: Math.max(
+            0,
+            (prev.followingCount || 0) + (wasFollowing ? 1 : -1)
+          ),
+        }));
+      }
+
       toast.error(
         err.response?.data?.message ||
-          "Couldn't update follow status."
+        "Couldn't update follow status."
       );
     } finally {
       setConnectionFollowBusy((prev) => ({
@@ -416,6 +439,7 @@ function Profile() {
       }));
     }
   };
+
 
   // =====================================================
   // GO TO POSTS
@@ -579,7 +603,7 @@ function Profile() {
 
       toast.error(
         err.response?.data?.message ||
-          "Couldn't save profile photo."
+        "Couldn't save profile photo."
       );
     } finally {
       setSavingAvatar(false);
@@ -657,7 +681,7 @@ function Profile() {
 
       toast.error(
         err.response?.data?.message ||
-          "Couldn't update your profile."
+        "Couldn't update your profile."
       );
     } finally {
       setSaving(false);
@@ -1056,11 +1080,10 @@ function Profile() {
           <button
             type="button"
             onClick={() => setActiveTab("posts")}
-            className={`px-5 py-3 text-sm font-semibold border-b-2 transition-colors ${
-              activeTab === "posts"
+            className={`px-5 py-3 text-sm font-semibold border-b-2 transition-colors ${activeTab === "posts"
                 ? "border-primary text-primary"
                 : "border-transparent text-ink-muted dark:text-ink-muted-dark hover:text-ink dark:hover:text-ink-dark"
-            }`}
+              }`}
           >
             <span className="flex items-center gap-2">
               <FileText size={16} />
@@ -1072,11 +1095,10 @@ function Profile() {
             <button
               type="button"
               onClick={() => setActiveTab("saved")}
-              className={`px-5 py-3 text-sm font-semibold border-b-2 transition-colors ${
-                activeTab === "saved"
+              className={`px-5 py-3 text-sm font-semibold border-b-2 transition-colors ${activeTab === "saved"
                   ? "border-primary text-primary"
                   : "border-transparent text-ink-muted dark:text-ink-muted-dark hover:text-ink dark:hover:text-ink-dark"
-              }`}
+                }`}
             >
               <span className="flex items-center gap-2">
                 <Bookmark size={16} />
@@ -1475,7 +1497,7 @@ function Profile() {
                 </div>
 
                 {editInterests.length === 0 &&
-                !showInterestPicker ? (
+                  !showInterestPicker ? (
                   <button
                     type="button"
                     onClick={() => setShowInterestPicker(true)}
@@ -1505,11 +1527,10 @@ function Profile() {
                             onClick={() =>
                               toggleInterest(interest.id)
                             }
-                            className={`p-3 rounded-xl border text-sm font-medium transition-all ${
-                              selected
+                            className={`p-3 rounded-xl border text-sm font-medium transition-all ${selected
                                 ? "border-primary bg-primary/10 text-primary"
                                 : "border-surface-border dark:border-surface-border-dark text-ink-muted dark:text-ink-muted-dark hover:border-primary/50"
-                            }`}
+                              }`}
                           >
                             <div className="text-xl mb-1">
                               {interest.emoji}

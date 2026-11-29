@@ -382,12 +382,13 @@ const toggleFollow = async (req, res, next) => {
 // GET FOLLOWERS LIST
 // =====================================================
 
+
 const getFollowers = async (req, res, next) => {
   try {
-    const user = await User.findById(req.params.id).populate(
-      "followers",
-      "name profilePic bio"
-    );
+    const user = await User.findById(req.params.id).populate({
+      path: "followers",
+      select: "name profilePic bio followers",
+    });
 
     if (!user) {
       return res.status(404).json({
@@ -404,6 +405,12 @@ const getFollowers = async (req, res, next) => {
         name: f.name,
         profilePic: f.profilePic,
         bio: f.bio,
+        isFollowedByMe: req.user
+          ? f.followers.some(
+              (id) =>
+                id.toString() === req.user._id.toString()
+            )
+          : false,
       })),
     });
   } catch (err) {

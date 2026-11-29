@@ -1,3 +1,4 @@
+
 import { useEffect, useRef, useState } from "react";
 import {
   Link,
@@ -17,6 +18,10 @@ import {
   UserPlus,
   Check,
   X,
+  Menu,
+  Compass,
+  LayoutDashboard,
+  Grid2X2,
 } from "lucide-react";
 
 import { useAuth } from "../context/AuthContext";
@@ -41,17 +46,12 @@ export default function Navbar() {
   } = useAuth();
 
   const [menuOpen, setMenuOpen] = useState(false);
-  const [switcherOpen, setSwitcherOpen] =
-    useState(false);
-  const [searchValue, setSearchValue] =
-    useState("");
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [searchValue, setSearchValue] = useState("");
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
-  const [savedAccounts, setSavedAccounts] =
-    useState([]);
-
-  // While a specific saved account is being validated against the
-  // server, so its row in the switcher can show a spinner and the
-  // others stay disabled to prevent double-clicks.
+  const [savedAccounts, setSavedAccounts] = useState([]);
   const [switchingId, setSwitchingId] = useState(null);
 
   const menuRef = useRef(null);
@@ -59,9 +59,6 @@ export default function Navbar() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  /*
-   * Close profile menu when clicking outside.
-   */
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (
@@ -72,66 +69,61 @@ export default function Navbar() {
       }
     };
 
-    document.addEventListener(
-      "mousedown",
-      handleClickOutside
-    );
+    document.addEventListener("mousedown", handleClickOutside);
 
     return () => {
-      document.removeEventListener(
-        "mousedown",
-        handleClickOutside
-      );
+      document.removeEventListener("mousedown", handleClickOutside);
     };
   }, []);
 
-  /*
-   * Load saved accounts whenever the switcher opens.
-   */
   useEffect(() => {
     if (switcherOpen) {
-      const accounts = getAccounts();
-      setSavedAccounts(accounts);
+      setSavedAccounts(getAccounts());
     }
   }, [switcherOpen, getAccounts]);
 
-  /*
-   * Logout current account.
-   *
-   * Other accounts remain saved.
-   */
+  // Close mobile menus after navigation.
+  useEffect(() => {
+    setMobileNavOpen(false);
+    setMobileSearchOpen(false);
+    setMenuOpen(false);
+  }, [location.pathname, location.search]);
+
+  // Close the mobile navigation using Escape.
+  useEffect(() => {
+    const handleEscape = (event) => {
+      if (event.key === "Escape") {
+        setMobileNavOpen(false);
+        setMobileSearchOpen(false);
+        setMenuOpen(false);
+      }
+    };
+
+    document.addEventListener("keydown", handleEscape);
+
+    return () => {
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, []);
+
   const handleLogout = () => {
     logout();
-
     setMenuOpen(false);
     setSwitcherOpen(false);
-
     navigate("/");
   };
 
-  /*
-   * Open account switcher.
-   */
   const handleOpenSwitcher = () => {
     setMenuOpen(false);
 
     const accounts = getAccounts();
-
     setSavedAccounts(accounts);
     setSwitcherOpen(true);
   };
 
-  /*
-   * Switch to a saved account.
-   *
-   * switchAccount() now actually validates the target account's token
-   * against the server before committing to it — if that account's
-   * session has expired, this shows an error and removes it from the
-   * list instead of silently "succeeding" and only breaking on the
-   * next refresh.
-   */
   const handleSwitchAccount = async (account) => {
-    const accountId = account?.user?._id || account?.user?.id;
+    const accountId =
+      account?.user?._id || account?.user?.id;
 
     setSwitchingId(accountId);
 
@@ -144,7 +136,6 @@ export default function Navbar() {
         toast.error(
           "That account's session has expired — please log in again."
         );
-        // Refresh the list so the now-removed dead account disappears.
         setSavedAccounts(getAccounts());
       } else {
         toast.error("Couldn't switch to that account.");
@@ -154,24 +145,12 @@ export default function Navbar() {
 
     setSwitcherOpen(false);
     setMenuOpen(false);
-
-    /*
-     * Go home after switching so the newly active
-     * account starts from its own home experience.
-     */
     navigate("/");
   };
 
-  /*
-   * Add another account.
-   *
-   * We deliberately do NOT logout first.
-   * This keeps the current account saved.
-   */
   const handleAddAccount = () => {
     setSwitcherOpen(false);
     setMenuOpen(false);
-
     navigate("/login?addAccount=true");
   };
 
@@ -181,21 +160,44 @@ export default function Navbar() {
     if (!searchValue.trim()) return;
 
     navigate(
-      `/search?q=${encodeURIComponent(
-        searchValue.trim()
-      )}`
+      `/search?q=${encodeURIComponent(searchValue.trim())}`
     );
+
+    setMobileSearchOpen(false);
   };
+
+  const isActive = (to) =>
+    to === "/"
+      ? location.pathname === "/"
+      : location.pathname.startsWith(to);
 
   return (
     <>
       <header className="sticky top-0 z-40 backdrop-blur bg-surface-light/80 dark:bg-surface-dark/80 border-b border-surface-border dark:border-surface-border-dark">
-        <div className="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between gap-4">
+        <div className="max-w-6xl mx-auto px-4 md:px-5 h-16 flex items-center justify-between gap-2 md:gap-4">
 
-          {/* LOGO + NAVIGATION */}
+          {/* MOBILE HAMBURGER */}
+
+          <button
+            type="button"
+            onClick={() => {
+              setMobileNavOpen((open) => !open);
+              setMobileSearchOpen(false);
+            }}
+            className="md:hidden h-9 w-9 shrink-0 flex items-center justify-center rounded-control hover:bg-black/5 dark:hover:bg-white/5"
+            aria-label="Open navigation menu"
+            aria-expanded={mobileNavOpen}
+          >
+            {mobileNavOpen ? (
+              <X size={21} />
+            ) : (
+              <Menu size={22} />
+            )}
+          </button>
+
+          {/* LOGO + DESKTOP NAVIGATION */}
 
           <div className="flex items-center gap-8 shrink-0">
-
             <Link
               to="/"
               className="flex items-center gap-2 font-display font-bold text-lg shrink-0"
@@ -203,42 +205,29 @@ export default function Navbar() {
               <span className="h-8 w-8 rounded-control bg-primary flex items-center justify-center text-white">
                 <Sparkles size={16} />
               </span>
-
               BlogSphere
             </Link>
 
             <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-ink-muted dark:text-ink-muted-dark">
-
-              {NAV_LINKS.map((link) => {
-                const isActive =
-                  link.to === "/"
-                    ? location.pathname === "/"
-                    : location.pathname.startsWith(
-                        link.to
-                      );
-
-                return (
-                  <Link
-                    key={link.to}
-                    to={link.to}
-                    className={`transition-colors whitespace-nowrap ${
-                      isActive
-                        ? "text-ink dark:text-ink-dark font-semibold"
-                        : "hover:text-ink dark:hover:text-ink-dark"
-                    }`}
-                  >
-                    {link.label}
-                  </Link>
-                );
-              })}
+              {NAV_LINKS.map((link) => (
+                <Link
+                  key={link.to}
+                  to={link.to}
+                  className={`transition-colors whitespace-nowrap ${
+                    isActive(link.to)
+                      ? "text-ink dark:text-ink-dark font-semibold"
+                      : "hover:text-ink dark:hover:text-ink-dark"
+                  }`}
+                >
+                  {link.label}
+                </Link>
+              ))}
 
               {isAuthenticated && (
                 <Link
                   to="/dashboard"
                   className={`transition-colors whitespace-nowrap ${
-                    location.pathname.startsWith(
-                      "/dashboard"
-                    )
+                    location.pathname.startsWith("/dashboard")
                       ? "text-ink dark:text-ink-dark font-semibold"
                       : "hover:text-ink dark:hover:text-ink-dark"
                   }`}
@@ -246,19 +235,16 @@ export default function Navbar() {
                   Dashboard
                 </Link>
               )}
-
             </nav>
-
           </div>
 
-          {/* SEARCH */}
+          {/* DESKTOP SEARCH */}
 
           <form
             onSubmit={handleSearchSubmit}
             className="hidden lg:block flex-1 max-w-xs"
           >
             <div className="relative">
-
               <Search
                 size={15}
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted dark:text-ink-muted-dark"
@@ -267,25 +253,47 @@ export default function Navbar() {
               <input
                 type="text"
                 value={searchValue}
-                onChange={(e) =>
-                  setSearchValue(e.target.value)
-                }
+                onChange={(e) => setSearchValue(e.target.value)}
                 placeholder="Search posts, tags, creators..."
                 className="input !pl-9 !py-2 text-sm"
               />
-
             </div>
           </form>
 
           {/* RIGHT SIDE */}
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 md:gap-3 shrink-0">
 
-            <ThemeToggle />
+            {/* DESKTOP THEME */}
 
-            {isAuthenticated && (
-              <NotificationBell />
-            )}
+            <div className="hidden md:block">
+              <ThemeToggle />
+            </div>
+
+            {/* MOBILE SEARCH */}
+
+            <button
+              type="button"
+              onClick={() => {
+                setMobileSearchOpen((open) => !open);
+                setMobileNavOpen(false);
+              }}
+              className="lg:hidden h-9 w-9 flex items-center justify-center rounded-control hover:bg-black/5 dark:hover:bg-white/5"
+              aria-label="Search"
+              aria-expanded={mobileSearchOpen}
+            >
+              {mobileSearchOpen ? (
+                <X size={19} />
+              ) : (
+                <Search size={19} />
+              )}
+            </button>
+
+            {/* NOTIFICATIONS */}
+
+            {isAuthenticated && <NotificationBell />}
+
+            {/* CREATE */}
 
             {isAuthenticated && (
               <Link
@@ -300,75 +308,57 @@ export default function Navbar() {
             {/* PROFILE */}
 
             {isAuthenticated ? (
-              <div
-                ref={menuRef}
-                className="relative"
-              >
-
+              <div ref={menuRef} className="relative">
                 <button
                   type="button"
-                  onClick={() =>
-                    setMenuOpen(
-                      (open) => !open
-                    )
-                  }
+                  onClick={() => {
+                    setMenuOpen((open) => !open);
+                    setMobileNavOpen(false);
+                    setMobileSearchOpen(false);
+                  }}
                   className="flex items-center gap-2 pl-1 pr-2 py-1 rounded-control hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
                   aria-label="Open profile menu"
                   aria-expanded={menuOpen}
                 >
-
                   <span className="h-8 w-8 rounded-full bg-primary-100 dark:bg-primary-800 text-primary-700 dark:text-primary-200 flex items-center justify-center text-sm font-semibold overflow-hidden">
-
                     {user?.profilePic ? (
                       <img
-                        src={mediaUrl(
-                          user.profilePic
-                        )}
+                        src={mediaUrl(user.profilePic)}
                         alt={user.name}
                         className="h-full w-full object-cover"
                       />
                     ) : (
-                      user?.name?.[0]?.toUpperCase() ||
-                      "U"
+                      user?.name?.[0]?.toUpperCase() || "U"
                     )}
-
                   </span>
 
                   <ChevronDown
                     size={15}
                     className={`text-ink-muted dark:text-ink-muted-dark transition-transform ${
-                      menuOpen
-                        ? "rotate-180"
-                        : ""
+                      menuOpen ? "rotate-180" : ""
                     }`}
                   />
-
                 </button>
 
                 {menuOpen && (
-                  <div className="absolute right-0 mt-2 w-52 card p-1.5 text-sm z-50">
+                  <div className="absolute right-0 mt-2 w-56 card p-1.5 text-sm z-50">
 
                     {/* CURRENT ACCOUNT */}
 
                     <div className="px-3 py-2 border-b border-surface-border dark:border-surface-border-dark mb-1">
-
                       <p className="font-medium text-ink dark:text-ink-dark truncate">
                         {user?.name || "User"}
                       </p>
-
                       <p className="text-xs text-ink-muted dark:text-ink-muted-dark truncate mt-0.5">
                         {user?.email}
                       </p>
-
                     </div>
 
                     {/* PROFILE */}
 
                     <Link
                       to="/profile"
-                      onClick={() =>
-                        setMenuOpen(false)
-                      }
+                      onClick={() => setMenuOpen(false)}
                       className="flex items-center gap-2 px-3 py-2 rounded-control hover:bg-black/5 dark:hover:bg-white/5"
                     >
                       <UserIcon size={15} />
@@ -379,22 +369,27 @@ export default function Navbar() {
 
                     <button
                       type="button"
-                      onClick={
-                        handleOpenSwitcher
-                      }
+                      onClick={handleOpenSwitcher}
                       className="w-full flex items-center gap-2 px-3 py-2 rounded-control hover:bg-black/5 dark:hover:bg-white/5 text-left"
                     >
                       <Users size={15} />
                       Switch Profile
                     </button>
 
+                    {/* MOBILE THEME OPTION */}
+
+                    <div className="md:hidden px-3 py-2 flex items-center justify-between gap-3">
+                      <span className="text-sm text-ink dark:text-ink-dark">
+                        Appearance
+                      </span>
+                      <ThemeToggle />
+                    </div>
+
                     {/* ADD ACCOUNT */}
 
                     <button
                       type="button"
-                      onClick={
-                        handleAddAccount
-                      }
+                      onClick={handleAddAccount}
                       className="w-full flex items-center gap-2 px-3 py-2 rounded-control hover:bg-black/5 dark:hover:bg-white/5 text-left"
                     >
                       <UserPlus size={15} />
@@ -413,35 +408,127 @@ export default function Navbar() {
                       <LogOut size={15} />
                       Logout
                     </button>
-
                   </div>
                 )}
-
               </div>
             ) : (
               <div className="flex items-center gap-2">
-
-                <Link
-                  to="/login"
-                  className="btn-secondary"
-                >
+                <Link to="/login" className="btn-secondary">
                   Log in
                 </Link>
 
-                <Link
-                  to="/register"
-                  className="btn-primary"
-                >
+                <Link to="/register" className="btn-primary">
                   Sign up
                 </Link>
-
               </div>
             )}
-
           </div>
-
         </div>
+
+        {/* MOBILE SEARCH BAR */}
+
+        {mobileSearchOpen && (
+          <div className="lg:hidden px-4 pb-3">
+            <form onSubmit={handleSearchSubmit}>
+              <div className="relative">
+                <Search
+                  size={16}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted dark:text-ink-muted-dark"
+                />
+
+                <input
+                  autoFocus
+                  type="text"
+                  value={searchValue}
+                  onChange={(e) => setSearchValue(e.target.value)}
+                  placeholder="Search posts, tags, creators..."
+                  className="input !pl-10 !py-2.5 text-sm w-full"
+                />
+              </div>
+            </form>
+          </div>
+        )}
       </header>
+
+      {/* MOBILE LEFT SLIDE-OUT MENU */}
+
+      {mobileNavOpen && (
+        <div
+          className="md:hidden fixed inset-0 z-[60] bg-black/40"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) {
+              setMobileNavOpen(false);
+            }
+          }}
+        >
+          <aside className="absolute left-0 top-0 h-full w-[min(80vw,300px)] bg-surface-light dark:bg-surface-dark shadow-2xl border-r border-surface-border dark:border-surface-border-dark animate-in slide-in-from-left duration-200">
+            <div className="h-16 px-4 flex items-center justify-between border-b border-surface-border dark:border-surface-border-dark">
+              <Link
+                to="/"
+                onClick={() => setMobileNavOpen(false)}
+                className="flex items-center gap-2 font-display font-bold text-lg"
+              >
+                <span className="h-8 w-8 rounded-control bg-primary flex items-center justify-center text-white">
+                  <Sparkles size={16} />
+                </span>
+                BlogSphere
+              </Link>
+
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen(false)}
+                className="h-9 w-9 flex items-center justify-center rounded-control hover:bg-black/5 dark:hover:bg-white/5"
+                aria-label="Close navigation"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <nav className="p-4 space-y-2">
+              <Link
+                to="/explore"
+                onClick={() => setMobileNavOpen(false)}
+                className={`flex items-center gap-3 px-3 py-3 rounded-control ${
+                  isActive("/explore")
+                    ? "bg-primary/10 text-primary font-semibold"
+                    : "hover:bg-black/5 dark:hover:bg-white/5"
+                }`}
+              >
+                <Compass size={19} />
+                Explore
+              </Link>
+
+              {isAuthenticated && (
+                <Link
+                  to="/dashboard"
+                  onClick={() => setMobileNavOpen(false)}
+                  className={`flex items-center gap-3 px-3 py-3 rounded-control ${
+                    isActive("/dashboard")
+                      ? "bg-primary/10 text-primary font-semibold"
+                      : "hover:bg-black/5 dark:hover:bg-white/5"
+                  }`}
+                >
+                  <LayoutDashboard size={19} />
+                  Dashboard
+                </Link>
+              )}
+
+              <Link
+                to="/categories"
+                onClick={() => setMobileNavOpen(false)}
+                className={`flex items-center gap-3 px-3 py-3 rounded-control ${
+                  isActive("/categories")
+                    ? "bg-primary/10 text-primary font-semibold"
+                    : "hover:bg-black/5 dark:hover:bg-white/5"
+                }`}
+              >
+                <Grid2X2 size={19} />
+                Categories
+              </Link>
+            </nav>
+          </aside>
+        </div>
+      )}
 
       {/* SWITCH PROFILE MODAL */}
 
@@ -449,20 +536,16 @@ export default function Navbar() {
         <div
           className="fixed inset-0 z-[100] flex items-center justify-center px-4 bg-black/40 backdrop-blur-sm"
           onMouseDown={(e) => {
-            if (
-              e.target === e.currentTarget
-            ) {
+            if (e.target === e.currentTarget) {
               setSwitcherOpen(false);
             }
           }}
         >
-
           <div className="w-full max-w-md card p-5 shadow-xl">
 
             {/* HEADER */}
 
             <div className="flex items-center justify-between mb-5">
-
               <div>
                 <h2 className="text-lg font-semibold text-ink dark:text-ink-dark">
                   Switch Profile
@@ -475,121 +558,85 @@ export default function Navbar() {
 
               <button
                 type="button"
-                onClick={() =>
-                  setSwitcherOpen(false)
-                }
+                onClick={() => setSwitcherOpen(false)}
                 className="h-8 w-8 rounded-full flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5"
                 aria-label="Close"
               >
                 <X size={18} />
               </button>
-
             </div>
 
             {/* ACCOUNTS */}
 
             <div className="space-y-2">
-
               {savedAccounts.length === 0 ? (
                 <div className="py-6 text-center text-sm text-ink-muted dark:text-ink-muted-dark">
                   No saved accounts yet.
                 </div>
               ) : (
-                savedAccounts.map(
-                  (account, index) => {
-                    const accountUser =
-                      account?.user;
+                savedAccounts.map((account, index) => {
+                  const accountUser = account?.user;
 
-                    const accountId =
-                      accountUser?._id ||
-                      accountUser?.id;
+                  const accountId =
+                    accountUser?._id || accountUser?.id;
 
-                    const currentId =
-                      user?._id ||
-                      user?.id;
+                  const currentId = user?._id || user?.id;
 
-                    const isCurrent =
-                      String(accountId) ===
-                      String(currentId);
+                  const isCurrent =
+                    String(accountId) === String(currentId);
 
-                    const isSwitching =
-                      switchingId &&
-                      String(switchingId) ===
-                        String(accountId);
+                  const isSwitching =
+                    switchingId &&
+                    String(switchingId) === String(accountId);
 
-                    return (
-                      <button
-                        key={
-                          accountId ||
-                          accountUser?.email ||
-                          index
-                        }
-                        type="button"
-                        onClick={() =>
-                          handleSwitchAccount(
-                            account
-                          )
-                        }
-                        disabled={Boolean(switchingId)}
-                        className="w-full flex items-center gap-3 p-3 rounded-control hover:bg-black/5 dark:hover:bg-white/5 transition-colors text-left disabled:opacity-50"
-                      >
-
-                        {/* PROFILE PHOTO */}
-
-                        <span className="h-11 w-11 shrink-0 rounded-full bg-primary-100 dark:bg-primary-800 text-primary-700 dark:text-primary-200 flex items-center justify-center font-semibold overflow-hidden">
-
-                          {accountUser?.profilePic ? (
-                            <img
-                              src={mediaUrl(
-                                accountUser.profilePic
-                              )}
-                              alt={
-                                accountUser.name ||
-                                "User"
-                              }
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            accountUser?.name?.[0]?.toUpperCase() ||
-                            "U"
-                          )}
-
-                        </span>
-
-                        {/* ACCOUNT INFO */}
-
-                        <span className="flex-1 min-w-0">
-
-                          <span className="block font-medium text-ink dark:text-ink-dark truncate">
-                            {accountUser?.name ||
-                              "User"}
-                          </span>
-
-                          <span className="block text-xs text-ink-muted dark:text-ink-muted-dark truncate">
-                            {accountUser?.email}
-                          </span>
-
-                        </span>
-
-                        {/* CURRENT CHECK / SWITCHING SPINNER */}
-
-                        {isSwitching ? (
-                          <span className="h-4 w-4 shrink-0 rounded-full border-2 border-primary border-t-transparent animate-spin" />
+                  return (
+                    <button
+                      key={
+                        accountId ||
+                        accountUser?.email ||
+                        index
+                      }
+                      type="button"
+                      onClick={() => handleSwitchAccount(account)}
+                      disabled={Boolean(switchingId)}
+                      className="w-full flex items-center gap-3 p-3 rounded-control hover:bg-black/5 dark:hover:bg-white/5 transition-colors text-left disabled:opacity-50"
+                    >
+                      <span className="h-11 w-11 shrink-0 rounded-full bg-primary-100 dark:bg-primary-800 text-primary-700 dark:text-primary-200 flex items-center justify-center font-semibold overflow-hidden">
+                        {accountUser?.profilePic ? (
+                          <img
+                            src={mediaUrl(accountUser.profilePic)}
+                            alt={accountUser.name || "User"}
+                            className="h-full w-full object-cover"
+                          />
                         ) : (
-                          isCurrent && (
-                            <Check
-                              size={18}
-                              className="text-primary shrink-0"
-                            />
-                          )
+                          accountUser?.name?.[0]?.toUpperCase() || "U"
                         )}
+                      </span>
 
-                      </button>
-                    );
-                  }
-                )
+                      <span className="flex-1 min-w-0">
+                        <span className="block font-medium text-ink dark:text-ink-dark truncate">
+                          {accountUser?.name || "User"}
+                        </span>
+
+                        <span className="block text-xs text-ink-muted dark:text-ink-muted-dark truncate">
+                          {accountUser?.email}
+                        </span>
+                      </span>
+
+                      {isSwitching ? (
+                        <span className="h-4 w-4 shrink-0 rounded-full border-2 border-primary border-t-transparent animate-spin" />
+                      ) : (
+                        isCurrent && (
+                          <Check
+                            size={18}
+                            className="text-primary shrink-0"
+                          />
+                        )
+                      )}
+                    </button>
+                  );
+                })
               )}
-
             </div>
 
             {/* ADD ACCOUNT */}
@@ -599,7 +646,6 @@ export default function Navbar() {
               onClick={handleAddAccount}
               className="w-full mt-4 flex items-center gap-3 p-3 rounded-control border border-dashed border-surface-border dark:border-surface-border-dark hover:bg-black/5 dark:hover:bg-white/5 transition-colors text-left"
             >
-
               <span className="h-10 w-10 rounded-full bg-primary-100 dark:bg-primary-800 text-primary-700 dark:text-primary-200 flex items-center justify-center">
                 <Plus size={18} />
               </span>
@@ -613,14 +659,10 @@ export default function Navbar() {
                   Sign in with another BlogSphere account
                 </span>
               </span>
-
             </button>
-
           </div>
-
         </div>
       )}
-
     </>
   );
-} 
+}
