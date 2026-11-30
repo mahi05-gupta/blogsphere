@@ -1,169 +1,451 @@
-# BlogSphere
+# BlogSphere – AI-Assisted Multimedia Content Sharing Platform
 
-A modern, AI-assisted multimedia content-sharing and discovery platform.
-**Status: Phase 1 of 8 complete** — project architecture, design system, and
-full authentication (register / login / logout / protected routes / session
-persistence).
+BlogSphere is a modern, full-stack multimedia content-sharing and discovery platform where users can create, publish, explore, and interact with content. It provides a space for sharing articles, images, and videos while connecting users through social and content-discovery features.
 
-Build phases (per project plan):
+The platform combines a clean, responsive interface with secure authentication, multimedia uploads, user profiles, and personalized content discovery.
 
-1. ✅ Authentication + project architecture + UI foundation
-2. ⬜ Posts + image/video upload
-3. ⬜ Likes + comments + bookmarks
-4. ⬜ Profiles + follow system + search + categories + tags
-5. ⬜ Trending + For You recommendations
-6. ⬜ AI features
-7. ⬜ Polls + notifications + badges/streaks
-8. ⬜ Responsive polish + dark mode refinement + full testing pass
+**Project Status:** Core application developed and deployed.
 
 ---
 
-## Folder structure
+## 🌐 Live Application
+
+- **Live Website:** [https://blogsphere-5qx3ua85f-mahi05-gupta.vercel.app]
+- **Backend API:** https://blogsphere-api-lyp8.onrender.com
+- **API Health Check:** https://blogsphere-api-lyp8.onrender.com/api/health
+- **GitHub Repository:** https://github.com/mahi05-gupta/blogsphere
+
+---
+
+## ✨ Features
+
+### 1. User Authentication
+- User registration and login
+- Secure password hashing using bcrypt
+- JWT-based authentication
+- Protected routes
+- Persistent login sessions
+- Automatic session validation
+- Secure logout functionality
+
+### 2. Posts and Multimedia Sharing
+- Create and publish posts
+- Add titles, descriptions, and categories
+- Upload images and videos
+- Support for multiple media files in a post
+- View published content
+- Edit and delete posts
+- Dedicated post cards and content views
+
+### 3. Social Interactions
+- Like and unlike posts
+- Comment on posts
+- Bookmark posts
+- Follow and unfollow users
+- View user profiles and their content
+
+### 4. User Profiles
+- Personalized user profiles
+- Profile photo upload and update
+- Edit profile information
+- User bio and location
+- Followers and following information
+- User posts and bookmarked content
+
+### 5. Content Discovery
+- Search for content and users
+- Browse posts by categories
+- Explore different content topics
+- Personalized content recommendations
+- Discover posts from other users
+
+### 6. Notifications
+- Notifications for social interactions
+- Follow-related notifications
+- Like and comment notifications
+
+### 7. Responsive User Interface
+- Modern and clean interface
+- Responsive layouts
+- Mobile-friendly navigation
+- Consistent design system
+- Light and dark theme support
+
+---
+
+## 🛠️ Technology Stack
+
+| Category | Technologies |
+|---|---|
+| Frontend | React.js, Vite, JavaScript |
+| Styling | Tailwind CSS, CSS |
+| UI Components | Lucide React |
+| Routing | React Router |
+| API Communication | Axios |
+| Backend | Node.js, Express.js |
+| Database | MongoDB Atlas |
+| ODM | Mongoose |
+| Authentication | JSON Web Token (JWT), bcryptjs |
+| File Upload | Multer |
+| Media Storage | Cloudinary |
+| Deployment – Frontend | Vercel |
+| Deployment – Backend | Render |
+| Version Control | Git and GitHub |
+
+---
+
+## 🎨 Design System
+
+BlogSphere uses a consistent visual design system to provide a clean and modern user experience.
+
+### Color Palette
+
+| Color | Hex Code | Purpose |
+|---|---|---|
+| Signal Indigo | `#5850EC` | Primary color |
+| Pulse Teal | `#00C2A8` | Accent color |
+| Light Background | `#FAFAFC` | Light theme |
+| Dark Background | `#0E0E16` | Dark theme |
+
+### Typography
+- **Sora:** Headings and display text
+- **Inter:** Body text and general interface content
+
+### UI Design
+- Reusable components
+- Consistent buttons and input fields
+- Card-based layouts
+- Responsive navigation
+- Light and dark theme support
+
+---
+
+## 🏗️ Project Architecture
+
+BlogSphere follows a full-stack client-server architecture.
+
+```text
+                    BlogSphere
+                         |
+              +----------+----------+
+              |                     |
+          Frontend                Backend
+          React.js              Node.js
+          Vite                  Express.js
+              |                     |
+              |                REST API
+              |                     |
+              +----------+----------+
+                         |
+                 +-------+-------+
+                 |               |
+             MongoDB          Cloudinary
+             Atlas            Media Storage
+```
+
+### Frontend
+The React frontend handles:
+- User interface and navigation
+- Authentication state
+- API requests
+- Post creation and interaction
+- Profile management
+- Content discovery
+
+### Backend
+The Express backend handles:
+- Authentication and authorization
+- User management
+- Post management
+- Likes and comments
+- Bookmarks and follows
+- Notifications
+- Media upload processing
+- Database operations
+
+### Database
+MongoDB Atlas stores application data, including:
+- User information
+- Posts and media references
+- Comments
+- Likes
+- Bookmarks
+- Follow relationships
+- Notifications
+
+### Media Storage
+Cloudinary is used to store uploaded profile pictures and post media. The backend processes uploads using Multer and the Cloudinary SDK.
+
+---
+
+## 📁 Project Structure
+
+The following is a high-level representation of the project structure. Individual files may vary as the application evolves.
 
 ```text
 blogsphere/
+│
+├── client/
+│   ├── public/
+│   │
+│   ├── src/
+│   │   ├── assets/
+│   │   ├── components/
+│   │   ├── context/
+│   │   ├── hooks/
+│   │   ├── pages/
+│   │   ├── services/
+│   │   ├── utils/
+│   │   ├── App.jsx
+│   │   ├── main.jsx
+│   │   └── index.css
+│   │
+│   ├── .env.example
+│   ├── index.html
+│   ├── package.json
+│   └── vite.config.js
+│
 ├── server/
-│   ├── config/db.js
-│   ├── controllers/authController.js
-│   ├── middleware/{authMiddleware,errorMiddleware}.js
-│   ├── models/User.js
-│   ├── routes/authRoutes.js
-│   ├── uploads/            (created for Phase 2 media uploads)
-│   ├── utils/generateToken.js
+│   ├── config/
+│   │   ├── db.js
+│   │   └── cloudinary.js
+│   │
+│   ├── controllers/
+│   ├── middleware/
+│   ├── models/
+│   ├── routes/
+│   ├── services/
+│   ├── utils/
+│   ├── uploads/
 │   ├── .env.example
 │   ├── package.json
 │   └── server.js
-└── client/
-    ├── src/
-    │   ├── components/{Navbar,ProtectedRoute,ThemeToggle}.jsx
-    │   ├── context/{AuthContext,ThemeContext}.jsx
-    │   ├── pages/{Landing,Login,Register,Home}.jsx
-    │   ├── services/{api,authService}.js
-    │   ├── App.jsx
-    │   ├── main.jsx
-    │   └── index.css
-    ├── .env.example
-    ├── index.html
-    ├── package.json
-    ├── postcss.config.js
-    ├── tailwind.config.js
-    └── vite.config.js
+│
+├── .gitignore
+└── README.md
 ```
 
-## Design system
+---
 
-- **Colors:** primary `#5850EC` (Signal Indigo), accent `#00C2A8` (Pulse
-  Teal), light background `#FAFAFC`, dark background `#0E0E16`. Full token
-  set lives in `client/tailwind.config.js`.
-- **Type:** Sora for headings/display, Inter for body — loaded via Google
-  Fonts in `client/index.html`.
-- **Components:** shared `.card`, `.btn-primary`, `.btn-secondary`,
-  `.btn-accent`, `.input`, `.label` utility classes in `client/src/index.css`
-  so every future page stays visually consistent without repeating styles.
-- **Dark mode:** class-based (`darkMode: "class"` in Tailwind config),
-  toggled by `ThemeContext` and persisted in `localStorage`.
+## 🔐 Authentication and Security
 
-## Authentication strategy (the part that broke last time)
+BlogSphere uses JWT-based authentication to protect user accounts and private application operations.
 
-One consistent strategy, used everywhere:
+The authentication flow includes:
 
-- Backend issues a JWT on register/login, returned as
-  `{ success, message, data: { token, user } }`.
-- Frontend stores the token in `localStorage` under `blogsphere_token` and
-  attaches it via an **axios request interceptor** (`src/services/api.js`) —
-  the only place headers get attached, so there's no chance of a route
-  forgetting to send the token.
-- On every app load, `AuthContext` calls `GET /api/auth/me` with the stored
-  token to **validate** it against the backend before trusting it. If it's
-  expired or invalid, the session is cleared automatically (also handled by
-  a response interceptor that reacts to any `401`).
-- `ProtectedRoute` waits for that validation (`initializing`) to finish
-  before deciding whether to redirect — this is what prevents the "flashes
-  to /login even though I'm logged in" bug, and what makes **login work
-  again immediately after logout**, since logout fully clears
-  `localStorage` + React state and login writes a clean new token/user pair.
+1. Users register or log in using their credentials.
+2. The backend validates the credentials.
+3. Passwords are stored as secure hashes using bcrypt.
+4. A JWT is generated after successful authentication.
+5. The frontend stores the authentication token.
+6. Axios attaches the token to protected API requests.
+7. Protected backend routes verify the token before processing requests.
+8. Invalid or expired sessions are cleared automatically.
 
-## Installation
+Sensitive environment variables and credentials should never be committed to the public GitHub repository.
+
+---
+
+## ☁️ Deployment Architecture
+
+BlogSphere is deployed using the following services:
+
+| Service | Purpose |
+|---|---|
+| Vercel | Frontend hosting |
+| Render | Backend hosting |
+| MongoDB Atlas | Cloud database |
+| Cloudinary | Image and video storage |
+| GitHub | Source code and version control |
+
+### Deployment Flow
+
+```text
+          User Browser
+                |
+                v
+          Vercel Frontend
+                |
+                v
+          Render Backend
+                |
+          +-----+------+
+          |            |
+          v            v
+     MongoDB Atlas  Cloudinary
+      Database      Media
+```
+
+The frontend communicates with the deployed backend through REST API requests. The backend connects to MongoDB Atlas for application data and Cloudinary for media storage.
+
+---
+
+## ⚙️ Installation and Local Setup
+
+Follow these steps to run BlogSphere locally.
 
 ### Prerequisites
-- Node.js 18+
-- A MongoDB Atlas cluster (or local MongoDB) and its connection string
 
-### Backend
+Make sure you have installed:
+
+- Node.js 18 or later
+- npm
+- Git
+- MongoDB Atlas account or local MongoDB instance
+- Cloudinary account
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/mahi05-gupta/blogsphere.git
+cd blogsphere
+```
+
+### 2. Set Up the Backend
 
 ```bash
 cd server
 npm install
-cp .env.example .env
-# edit .env: paste your MongoDB Atlas connection string into MONGO_URI,
-# and set a long random string for JWT_SECRET
+```
+
+Create a `.env` file inside the `server` folder.
+
+```env
+PORT=5000
+NODE_ENV=development
+MONGO_URI=your_mongodb_connection_string
+JWT_SECRET=your_long_random_secret
+JWT_EXPIRES_IN=7d
+CLIENT_URL=http://localhost:5173
+
+CLOUDINARY_CLOUD_NAME=your_cloud_name
+CLOUDINARY_API_KEY=your_api_key
+CLOUDINARY_API_SECRET=your_api_secret
+```
+
+Add any other environment variables required by your current backend configuration.
+
+Start the backend:
+
+```bash
 npm run dev
 ```
 
-Runs on `http://localhost:5000`. Check `http://localhost:5000/api/health`.
+The backend should run at:
 
-### Frontend
+```text
+http://localhost:5000
+```
+
+Health check:
+
+```text
+http://localhost:5000/api/health
+```
+
+### 3. Set Up the Frontend
+
+Open another terminal:
 
 ```bash
 cd client
 npm install
-cp .env.example .env
-npm run dev
 ```
 
-Runs on `http://localhost:5173`.
+Create a `.env` file inside the `client` folder.
 
-## Environment variables
-
-**server/.env**
-```env
-PORT=5000
-NODE_ENV=development
-MONGO_URI=          # your MongoDB Atlas connection string
-JWT_SECRET=          # any long random string
-JWT_EXPIRES_IN=7d
-CLIENT_URL=http://localhost:5173
-AI_API_KEY=          # added in Phase 6
-```
-
-**client/.env**
 ```env
 VITE_API_URL=http://localhost:5000/api
 ```
 
-## API (Phase 1)
+Start the frontend:
 
-| Method | Endpoint          | Auth | Description                          |
-|--------|-------------------|------|---------------------------------------|
-| POST   | /api/auth/register| No   | Create account, returns token + user  |
-| POST   | /api/auth/login   | No   | Log in, returns token + user          |
-| GET    | /api/auth/me      | Yes  | Validate token, return current user   |
-| GET    | /api/health       | No   | Health check                          |
+```bash
+npm run dev
+```
 
-## Phase 1 test checklist
+The frontend should run at:
 
-- [ ] `npm run dev` starts cleanly in both `server/` and `client/`
-- [ ] Register a new account → redirected to home, name shown in navbar
-- [ ] Refresh the page while logged in → still logged in (no flash to login)
-- [ ] Log out → redirected to login, navbar shows Log in / Sign up
-- [ ] Log in again with the same account → home page loads correctly
-- [ ] Try visiting `/` directly while logged out → see the landing page, not
-      a broken protected page
-- [ ] Toggle dark mode → applies consistently across navbar, cards, forms
-- [ ] Try registering with an already-used email → clear error message
-- [ ] Try logging in with a wrong password → clear error message
+```text
+http://localhost:5173
+```
 
-## Known limitations (Phase 1)
+### 4. Open the Application
 
-- No posts, media, likes, comments, search, or AI yet — those are Phases
-  2–7.
-- Profile page/edit not built yet (Phase 4).
-- This was generated in an offline sandbox, so `npm install` and the live
-  MongoDB connection have not been executed here — please run the test
-  checklist above locally and report back anything that breaks.
+Visit:
 
-## Next up: Phase 2
+```text
+http://localhost:5173
+```
 
-Post model + controller + routes, Multer image/video upload with
-validation, Create Post page, PostCard component, and the post details
-page.
+Register a new account or log in to start using BlogSphere.
+
+**Important:** Replace the example environment values with your own credentials. Never share or commit actual `.env` files.
+
+---
+
+## 🧪 Testing Checklist
+
+The following areas should be tested before a release:
+
+- [ ] User registration
+- [ ] Login with valid credentials
+- [ ] Login with invalid credentials
+- [ ] Logout functionality
+- [ ] Session persistence after refresh
+- [ ] Protected routes
+- [ ] Create and publish posts
+- [ ] Upload images and videos
+- [ ] Upload multiple media files
+- [ ] Edit and delete posts
+- [ ] Like and unlike posts
+- [ ] Add and view comments
+- [ ] Bookmark and remove bookmarks
+- [ ] Follow and unfollow users
+- [ ] Edit profile information
+- [ ] Upload profile pictures
+- [ ] Search functionality
+- [ ] Browse categories
+- [ ] Notifications
+- [ ] Recommendations
+- [ ] Responsive mobile layout
+- [ ] Light and dark themes
+
+---
+
+## 🚀 Future Enhancements
+
+Potential improvements for future versions include:
+
+- AI-powered content recommendations
+- AI-assisted writing and content suggestions
+- Smart content discovery
+- Advanced search and filtering
+- Polls and interactive posts
+- User badges and activity streaks
+- Improved notification preferences
+- Performance and accessibility improvements
+
+---
+
+## 👩‍💻 Author
+
+**Mahi Gupta**
+
+Bachelor of Computer Applications (BCA)
+
+GL Bajaj Institute of Management, Greater Noida
+
+GitHub: [mahi05-gupta](https://github.com/mahi05-gupta)
+
+---
+
+## 📄 License
+
+This project is developed for educational and portfolio purposes.
+
+A formal open-source license can be added if the project is intended for public reuse.
+
+---
+
+**BlogSphere – Share Ideas. Create Stories. Discover Perspectives.**
