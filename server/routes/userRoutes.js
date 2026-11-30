@@ -42,7 +42,7 @@ router.get("/search", optionalAuth, searchUsers);
 router.put(
   "/profile",
   protect,
-  uploadAvatar.single("avatar"),
+  uploadAvatar,
   updateProfile
 );
 

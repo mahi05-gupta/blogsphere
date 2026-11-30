@@ -1,6 +1,4 @@
 
-const fs = require("fs");
-const path = require("path");
 const User = require("../models/User");
 const Post = require("../models/Post");
 const Notification = require("../models/Notification");
@@ -9,35 +7,22 @@ const {
   getRecommendationsForInterests,
 } = require("../services/recommendationService");
 
+const {
+  uploadToCloudinary,
+  deleteFromCloudinary,
+} = require("../utils/cloudinaryUpload");
+
 // =====================================================
-// REMOVE UPLOADED FILE
+// REMOVE OLD PROFILE PICTURE FROM CLOUDINARY
 // =====================================================
 
-const removeFile = (filePath) => {
-  if (!filePath) return;
+const removeFile = async (fileUrl) => {
+  if (!fileUrl || typeof fileUrl !== "string") return;
 
   try {
-    const cleanPath = filePath.replace(/^[/\\]+/, "");
-
-    const absolutePath = path.join(
-      __dirname,
-      "..",
-      cleanPath
-    );
-
-    if (fs.existsSync(absolutePath)) {
-      fs.unlink(absolutePath, (err) => {
-        if (err) {
-          console.error(
-            "FAILED TO REMOVE FILE:",
-            absolutePath,
-            err.message
-          );
-        }
-      });
-    }
+    await deleteFromCloudinary(fileUrl, "image");
   } catch (err) {
-    console.error("REMOVE FILE ERROR:", err);
+    console.error("PROFILE IMAGE DELETE ERROR:", err.message);
   }
 };
 
@@ -62,8 +47,7 @@ const getUserProfile = async (req, res, next) => {
 
     const isFollowedByMe = req.user
       ? user.followers.some(
-          (id) =>
-            id.toString() === req.user._id.toString()
+          (id) => id.toString() === req.user._id.toString()
         )
       : false;
 
@@ -120,6 +104,8 @@ const searchUsers = async (req, res, next) => {
 // =====================================================
 
 const updateProfile = async (req, res, next) => {
+  let newlyUploadedProfilePic = null;
+
   try {
     console.log("");
     console.log("========================================");
@@ -135,10 +121,8 @@ const updateProfile = async (req, res, next) => {
         ? {
             fieldname: req.file.fieldname,
             originalname: req.file.originalname,
-            filename: req.file.filename,
             mimetype: req.file.mimetype,
             size: req.file.size,
-            path: req.file.path,
           }
         : "NO FILE RECEIVED"
     );
@@ -153,19 +137,13 @@ const updateProfile = async (req, res, next) => {
     const user = await User.findById(req.user._id);
 
     if (!user) {
-      console.log("USER NOT FOUND");
-
-      if (req.file) {
-        removeFile(`/uploads/${req.file.filename}`);
-      }
-
       return res.status(404).json({
         success: false,
         message: "User not found",
       });
     }
 
-    console.log("CURRENT PROFILE PIC:", user.profilePic);
+    const oldProfilePic = user.profilePic;
 
     // =================================================
     // NAME
@@ -222,36 +200,18 @@ const updateProfile = async (req, res, next) => {
     }
 
     // =================================================
-    // PROFILE PICTURE
+    // PROFILE PICTURE - CLOUDINARY
     // =================================================
 
     if (req.file) {
-      console.log("");
       console.log("PROFILE IMAGE UPLOAD DETECTED");
-      console.log(
-        "NEW FILE:",
-        req.file.filename
-      );
 
-      if (user.profilePic) {
-        console.log(
-          "REMOVING OLD PROFILE PIC:",
-          user.profilePic
-        );
+      const uploaded = await uploadToCloudinary(req.file);
 
-        removeFile(user.profilePic);
-      }
+      newlyUploadedProfilePic = uploaded.url;
+      user.profilePic = uploaded.url;
 
-      user.profilePic = `/uploads/${req.file.filename}`;
-
-      console.log(
-        "NEW PROFILE PIC PATH:",
-        user.profilePic
-      );
-    } else {
-      console.log(
-        "WARNING: NO PROFILE IMAGE RECEIVED"
-      );
+      console.log("NEW CLOUDINARY PROFILE PIC:", uploaded.url);
     }
 
     // =================================================
@@ -260,12 +220,19 @@ const updateProfile = async (req, res, next) => {
 
     await user.save();
 
+    // Delete the old image only after the new image and
+    // updated user profile have been saved successfully.
+    if (
+      newlyUploadedProfilePic &&
+      oldProfilePic &&
+      oldProfilePic !== newlyUploadedProfilePic
+    ) {
+      await removeFile(oldProfilePic);
+    }
+
     console.log("");
     console.log("USER SAVED SUCCESSFULLY");
-    console.log(
-      "DATABASE PROFILE PIC:",
-      user.profilePic
-    );
+    console.log("DATABASE PROFILE PIC:", user.profilePic);
     console.log("USER ID:", user._id);
     console.log("========================================");
     console.log("");
@@ -284,8 +251,10 @@ const updateProfile = async (req, res, next) => {
     console.error("========================================");
     console.error("");
 
-    if (req.file) {
-      removeFile(`/uploads/${req.file.filename}`);
+    // If the profile update failed after uploading the new
+    // image, clean up that new Cloudinary image.
+    if (newlyUploadedProfilePic) {
+      await removeFile(newlyUploadedProfilePic);
     }
 
     next(err);
@@ -316,37 +285,30 @@ const toggleFollow = async (req, res, next) => {
       });
     }
 
-    const currentUser = await User.findById(
-      req.user._id
+    const currentUser = await User.findById(req.user._id);
+
+    if (!currentUser) {
+      return res.status(404).json({
+        success: false,
+        message: "Current user not found",
+      });
+    }
+
+    const alreadyFollowing = targetUser.followers.some(
+      (id) => id.toString() === req.user._id.toString()
     );
 
-    const alreadyFollowing =
-      targetUser.followers.some(
-        (id) =>
-          id.toString() === req.user._id.toString()
-      );
-
     if (alreadyFollowing) {
-      targetUser.followers =
-        targetUser.followers.filter(
-          (id) =>
-            id.toString() !==
-            req.user._id.toString()
-        );
+      targetUser.followers = targetUser.followers.filter(
+        (id) => id.toString() !== req.user._id.toString()
+      );
 
-      currentUser.following =
-        currentUser.following.filter(
-          (id) =>
-            id.toString() !== targetId
-        );
+      currentUser.following = currentUser.following.filter(
+        (id) => id.toString() !== targetId
+      );
     } else {
-      targetUser.followers.push(
-        req.user._id
-      );
-
-      currentUser.following.push(
-        targetId
-      );
+      targetUser.followers.push(req.user._id);
+      currentUser.following.push(targetId);
     }
 
     await targetUser.save();
@@ -359,18 +321,13 @@ const toggleFollow = async (req, res, next) => {
         recipient: targetUser._id,
         message: `${req.user.name} started following you.`,
       }).catch((err) =>
-        console.error(
-          "NOTIFICATION ERROR (follow):",
-          err
-        )
+        console.error("NOTIFICATION ERROR (follow):", err)
       );
     }
 
     return res.status(200).json({
       success: true,
-      message: alreadyFollowing
-        ? "Unfollowed"
-        : "Followed",
+      message: alreadyFollowing ? "Unfollowed" : "Followed",
       data: targetUser.toPublicJSON(),
     });
   } catch (err) {
@@ -381,7 +338,6 @@ const toggleFollow = async (req, res, next) => {
 // =====================================================
 // GET FOLLOWERS LIST
 // =====================================================
-
 
 const getFollowers = async (req, res, next) => {
   try {
@@ -400,15 +356,14 @@ const getFollowers = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       message: "Followers fetched",
-      data: user.followers.map((f) => ({
-        _id: f._id,
-        name: f.name,
-        profilePic: f.profilePic,
-        bio: f.bio,
+      data: user.followers.map((follower) => ({
+        _id: follower._id,
+        name: follower.name,
+        profilePic: follower.profilePic,
+        bio: follower.bio,
         isFollowedByMe: req.user
-          ? f.followers.some(
-              (id) =>
-                id.toString() === req.user._id.toString()
+          ? follower.followers.some(
+              (id) => id.toString() === req.user._id.toString()
             )
           : false,
       })),
@@ -439,15 +394,14 @@ const getFollowing = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       message: "Following fetched",
-      data: user.following.map((f) => ({
-        _id: f._id,
-        name: f.name,
-        profilePic: f.profilePic,
-        bio: f.bio,
+      data: user.following.map((follower) => ({
+        _id: follower._id,
+        name: follower.name,
+        profilePic: follower.profilePic,
+        bio: follower.bio,
         isFollowedByMe: req.user
-          ? f.followers.some(
-              (id) =>
-                id.toString() === req.user._id.toString()
+          ? follower.followers.some(
+              (id) => id.toString() === req.user._id.toString()
             )
           : false,
       })),
@@ -468,16 +422,10 @@ const getSavedPosts = async (req, res, next) => {
       limit = 12,
     } = req.query;
 
-    const pageNum = Math.max(
-      parseInt(page, 10) || 1,
-      1
-    );
+    const pageNum = Math.max(parseInt(page, 10) || 1, 1);
 
     const limitNum = Math.min(
-      Math.max(
-        parseInt(limit, 10) || 12,
-        1
-      ),
+      Math.max(parseInt(limit, 10) || 12, 1),
       50
     );
 
@@ -485,37 +433,28 @@ const getSavedPosts = async (req, res, next) => {
       bookmarks: req.user._id,
     };
 
-    const [posts, total] =
-      await Promise.all([
-        Post.find(filter)
-          .sort({ createdAt: -1 })
-          .skip(
-            (pageNum - 1) * limitNum
-          )
-          .limit(limitNum)
-          .populate(
-            "author",
-            "name profilePic"
-          ),
+    const [posts, total] = await Promise.all([
+      Post.find(filter)
+        .sort({ createdAt: -1 })
+        .skip((pageNum - 1) * limitNum)
+        .limit(limitNum)
+        .populate("author", "name profilePic"),
 
-        Post.countDocuments(filter),
-      ]);
+      Post.countDocuments(filter),
+    ]);
 
     return res.status(200).json({
       success: true,
       message: "Saved posts fetched",
       data: {
-        posts: posts.map((p) =>
-          p.toCardJSON(req.user._id)
+        posts: posts.map((post) =>
+          post.toCardJSON(req.user._id)
         ),
-
         pagination: {
           page: pageNum,
           limit: limitNum,
           total,
-          totalPages: Math.ceil(
-            total / limitNum
-          ),
+          totalPages: Math.ceil(total / limitNum),
         },
       },
     });
@@ -528,15 +467,9 @@ const getSavedPosts = async (req, res, next) => {
 // GET REAL EXTERNAL RECOMMENDATIONS
 // =====================================================
 
-const getRecommendations = async (
-  req,
-  res,
-  next
-) => {
+const getRecommendations = async (req, res, next) => {
   try {
-    const user = await User.findById(
-      req.user._id
-    );
+    const user = await User.findById(req.user._id);
 
     if (!user) {
       return res.status(404).json({
@@ -545,8 +478,7 @@ const getRecommendations = async (
       });
     }
 
-    const interests =
-      user.interests?.categories || [];
+    const interests = user.interests?.categories || [];
 
     if (!interests.length) {
       return res.status(200).json({
@@ -558,10 +490,9 @@ const getRecommendations = async (
     let recommendations;
 
     try {
-      recommendations =
-        await getRecommendationsForInterests(
-          interests
-        );
+      recommendations = await getRecommendationsForInterests(
+        interests
+      );
     } catch (recError) {
       console.error(
         "GET RECOMMENDATIONS FAILED:",

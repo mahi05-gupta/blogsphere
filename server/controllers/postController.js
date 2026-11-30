@@ -1,6 +1,4 @@
 
-const fs = require("fs");
-const path = require("path");
 const Post = require("../models/Post");
 const CATEGORIES = require("../utils/categories");
 const User = require("../models/User");
@@ -9,24 +7,21 @@ const {
   ALLOWED_IMAGE_TYPES,
 } = require("../middleware/uploadMiddleware");
 
-// Safely remove a file from the uploads folder
-const removeFile = (filePath) => {
-  if (!filePath || typeof filePath !== "string") return;
+const {
+  uploadToCloudinary,
+  deleteFromCloudinary,
+} = require("../utils/cloudinaryUpload");
 
-  // Only allow files inside the uploads folder
-  const filename = path.basename(filePath);
-  const uploadsDirectory = path.resolve(__dirname, "..", "uploads");
-  const absolutePath = path.resolve(uploadsDirectory, filename);
+// Delete Cloudinary media safely.
+// Old local /uploads URLs are ignored.
+const removeFile = async (media) => {
+  if (!media || !media.url) return;
 
-  if (!absolutePath.startsWith(uploadsDirectory + path.sep)) {
-    return;
+  try {
+    await deleteFromCloudinary(media.url, media.type);
+  } catch (error) {
+    console.error("MEDIA DELETE ERROR:", error.message);
   }
-
-  fs.unlink(absolutePath, (err) => {
-    if (err && err.code !== "ENOENT") {
-      console.error("FILE DELETE ERROR:", err);
-    }
-  });
 };
 
 // Parse comma-separated tags
@@ -35,60 +30,63 @@ const parseTags = (tagsInput) => {
 
   if (Array.isArray(tagsInput)) {
     return tagsInput
-      .map((t) => t.trim().toLowerCase())
+      .map((tag) => String(tag).trim().toLowerCase().replace(/^#/, ""))
       .filter(Boolean);
   }
 
-  return tagsInput
+  return String(tagsInput)
     .split(",")
-    .map((t) => t.trim().toLowerCase().replace(/^#/, ""))
+    .map((tag) => tag.trim().toLowerCase().replace(/^#/, ""))
     .filter(Boolean);
+};
+
+// Upload one file to Cloudinary and return the post media object.
+const uploadPostMedia = async (file) => {
+  const uploaded = await uploadToCloudinary(file);
+
+  return {
+    type: ALLOWED_IMAGE_TYPES.includes(file.mimetype)
+      ? "image"
+      : "video",
+    url: uploaded.url,
+  };
 };
 
 // @route POST /api/posts
 // @desc Create a post with multiple images/videos
 const createPost = async (req, res, next) => {
+  const uploadedMedia = [];
+
   try {
     const { title, content, category, tags } = req.body;
     const files = req.files || [];
 
     if (!title || !title.trim()) {
-      for (const file of files) {
-        removeFile(`/uploads/${file.filename}`);
-      }
-
       return res.status(400).json({
         success: false,
         message: "Title is required.",
       });
     }
 
-    if (
-      files.length === 0 &&
-      (!content || !content.trim())
-    ) {
+    if (files.length === 0 && (!content || !content.trim())) {
       return res.status(400).json({
         success: false,
         message: "Please add some content or upload media.",
       });
     }
 
-    const media = files.map((file) => {
-      const isImage = ALLOWED_IMAGE_TYPES.includes(file.mimetype);
+    for (const file of files) {
+      const mediaItem = await uploadPostMedia(file);
+      uploadedMedia.push(mediaItem);
+    }
 
-      return {
-        type: isImage ? "image" : "video",
-        url: `/uploads/${file.filename}`,
-      };
-    });
-
-    const mediaType = media.length > 0 ? "mixed" : "article";
+    const mediaType = uploadedMedia.length > 0 ? "mixed" : "article";
 
     const post = await Post.create({
       title: title.trim(),
       content: content || "",
       mediaType,
-      media,
+      media: uploadedMedia,
       category: CATEGORIES.includes(category) ? category : "Other",
       tags: parseTags(tags),
       author: req.user._id,
@@ -102,10 +100,8 @@ const createPost = async (req, res, next) => {
       data: post.toCardJSON(req.user._id),
     });
   } catch (err) {
-    if (req.files && req.files.length > 0) {
-      for (const file of req.files) {
-        removeFile(`/uploads/${file.filename}`);
-      }
+    for (const media of uploadedMedia) {
+      await removeFile(media);
     }
 
     next(err);
@@ -127,17 +123,9 @@ const getPosts = async (req, res, next) => {
 
     const filter = {};
 
-    if (category) {
-      filter.category = category;
-    }
-
-    if (tag) {
-      filter.tags = tag.toLowerCase();
-    }
-
-    if (author) {
-      filter.author = author;
-    }
+    if (category) filter.category = category;
+    if (tag) filter.tags = tag.toLowerCase();
+    if (author) filter.author = author;
 
     if (search) {
       const regex = new RegExp(
@@ -155,14 +143,13 @@ const getPosts = async (req, res, next) => {
         { tags: regex },
         {
           author: {
-            $in: matchingAuthors.map((u) => u._id),
+            $in: matchingAuthors.map((user) => user._id),
           },
         },
       ];
     }
 
     const pageNum = Math.max(parseInt(page, 10) || 1, 1);
-
     const limitNum = Math.min(
       Math.max(parseInt(limit, 10) || 12, 1),
       50
@@ -182,8 +169,8 @@ const getPosts = async (req, res, next) => {
       success: true,
       message: "Posts fetched",
       data: {
-        posts: posts.map((p) =>
-          p.toCardJSON(req.user?._id)
+        posts: posts.map((post) =>
+          post.toCardJSON(req.user?._id)
         ),
         pagination: {
           page: pageNum,
@@ -219,13 +206,7 @@ const getPostById = async (req, res, next) => {
       post.mediaType === "video" &&
       post.video
     ) {
-      post.media = [
-        {
-          type: "video",
-          url: post.video,
-        },
-      ];
-
+      post.media = [{ type: "video", url: post.video }];
       post.mediaType = "mixed";
       migrated = true;
     }
@@ -235,13 +216,7 @@ const getPostById = async (req, res, next) => {
       post.mediaType === "image" &&
       post.image
     ) {
-      post.media = [
-        {
-          type: "image",
-          url: post.image,
-        },
-      ];
-
+      post.media = [{ type: "image", url: post.image }];
       post.mediaType = "mixed";
       migrated = true;
     }
@@ -267,28 +242,32 @@ const getPostById = async (req, res, next) => {
 // @desc Update post and manage existing/new media order
 const updatePost = async (req, res, next) => {
   const files = req.files || [];
+  const uploadedMedia = [];
+
+  // Upload each new file only once, even if referenced by mediaOrder.
+  const uploadedFiles = new Array(files.length);
+
+  const getUploadedFile = async (index) => {
+    if (!uploadedFiles[index]) {
+      const mediaItem = await uploadPostMedia(files[index]);
+      uploadedFiles[index] = mediaItem;
+      uploadedMedia.push(mediaItem);
+    }
+
+    return uploadedFiles[index];
+  };
 
   try {
     const post = await Post.findById(req.params.id);
 
     if (!post) {
-      for (const file of files) {
-        removeFile(`/uploads/${file.filename}`);
-      }
-
       return res.status(404).json({
         success: false,
         message: "Post not found",
       });
     }
 
-    if (
-      post.author.toString() !== req.user._id.toString()
-    ) {
-      for (const file of files) {
-        removeFile(`/uploads/${file.filename}`);
-      }
-
+    if (post.author.toString() !== req.user._id.toString()) {
       return res.status(403).json({
         success: false,
         message: "You can only edit your own posts.",
@@ -305,10 +284,6 @@ const updatePost = async (req, res, next) => {
 
     if (title !== undefined) {
       if (!title.trim()) {
-        for (const file of files) {
-          removeFile(`/uploads/${file.filename}`);
-        }
-
         return res.status(400).json({
           success: false,
           message: "Title is required.",
@@ -337,7 +312,7 @@ const updatePost = async (req, res, next) => {
 
     let finalMedia = [];
 
-    // New frontend sends mediaOrder to preserve the exact order
+    // New frontend sends mediaOrder to preserve exact media order.
     if (mediaOrder !== undefined) {
       let parsedOrder;
 
@@ -347,10 +322,6 @@ const updatePost = async (req, res, next) => {
             ? JSON.parse(mediaOrder)
             : mediaOrder;
       } catch (error) {
-        for (const file of files) {
-          removeFile(`/uploads/${file.filename}`);
-        }
-
         return res.status(400).json({
           success: false,
           message: "Invalid media order data.",
@@ -358,10 +329,6 @@ const updatePost = async (req, res, next) => {
       }
 
       if (!Array.isArray(parsedOrder)) {
-        for (const file of files) {
-          removeFile(`/uploads/${file.filename}`);
-        }
-
         return res.status(400).json({
           success: false,
           message: "Media order must be an array.",
@@ -372,6 +339,13 @@ const updatePost = async (req, res, next) => {
       const usedNewFiles = new Set();
 
       for (const item of parsedOrder) {
+        if (!item || typeof item !== "object") {
+          return res.status(400).json({
+            success: false,
+            message: "Invalid media order item.",
+          });
+        }
+
         if (item.kind === "existing") {
           const matchingMedia = oldMedia.find(
             (media) =>
@@ -379,14 +353,7 @@ const updatePost = async (req, res, next) => {
               media.type === item.type
           );
 
-          if (
-            !matchingMedia ||
-            usedExisting.has(item.url)
-          ) {
-            for (const file of files) {
-              removeFile(`/uploads/${file.filename}`);
-            }
-
+          if (!matchingMedia || usedExisting.has(item.url)) {
             return res.status(400).json({
               success: false,
               message: "Invalid or duplicate existing media item.",
@@ -408,10 +375,6 @@ const updatePost = async (req, res, next) => {
             index >= files.length ||
             usedNewFiles.has(index)
           ) {
-            for (const file of files) {
-              removeFile(`/uploads/${file.filename}`);
-            }
-
             return res.status(400).json({
               success: false,
               message: "Invalid or duplicate new media item.",
@@ -420,20 +383,9 @@ const updatePost = async (req, res, next) => {
 
           usedNewFiles.add(index);
 
-          const file = files[index];
-          const isImage = ALLOWED_IMAGE_TYPES.includes(
-            file.mimetype
-          );
-
-          finalMedia.push({
-            type: isImage ? "image" : "video",
-            url: `/uploads/${file.filename}`,
-          });
+          const mediaItem = await getUploadedFile(index);
+          finalMedia.push(mediaItem);
         } else {
-          for (const file of files) {
-            removeFile(`/uploads/${file.filename}`);
-          }
-
           return res.status(400).json({
             success: false,
             message: "Unknown media item type.",
@@ -441,32 +393,21 @@ const updatePost = async (req, res, next) => {
         }
       }
 
-      // Every uploaded file must appear in the final order
+      // Every uploaded file must appear in the final order.
       if (usedNewFiles.size !== files.length) {
-        for (const file of files) {
-          removeFile(`/uploads/${file.filename}`);
-        }
-
         return res.status(400).json({
           success: false,
           message: "Some uploaded files are missing from the media order.",
         });
       }
     } else if (files.length > 0) {
-      // Backward compatibility for older clients:
-      // if no mediaOrder is sent, replace media with uploaded files.
-      finalMedia = files.map((file) => {
-        const isImage = ALLOWED_IMAGE_TYPES.includes(
-          file.mimetype
-        );
-
-        return {
-          type: isImage ? "image" : "video",
-          url: `/uploads/${file.filename}`,
-        };
-      });
+      // Backward compatibility: replace media with uploaded files.
+      for (let index = 0; index < files.length; index++) {
+        const mediaItem = await getUploadedFile(index);
+        finalMedia.push(mediaItem);
+      }
     } else {
-      // No media changes requested
+      // No media changes requested.
       finalMedia = oldMedia;
     }
 
@@ -474,10 +415,6 @@ const updatePost = async (req, res, next) => {
       finalMedia.length === 0 &&
       (!post.content || !post.content.trim())
     ) {
-      for (const file of files) {
-        removeFile(`/uploads/${file.filename}`);
-      }
-
       return res.status(400).json({
         success: false,
         message: "Please add some content or keep at least one media item.",
@@ -485,13 +422,11 @@ const updatePost = async (req, res, next) => {
     }
 
     post.media = finalMedia;
-    post.mediaType =
-      finalMedia.length > 0 ? "mixed" : "article";
+    post.mediaType = finalMedia.length > 0 ? "mixed" : "article";
 
-    // Save the updated post first
+    // Save before deleting old media.
     await post.save();
 
-    // Delete only removed media that no other post references
     const retainedUrls = new Set(
       finalMedia.map((item) => item.url)
     );
@@ -500,6 +435,7 @@ const updatePost = async (req, res, next) => {
       (item) => !retainedUrls.has(item.url)
     );
 
+    // Delete removed media only if no other post uses it.
     for (const item of removedMedia) {
       const usedElsewhere = await Post.exists({
         _id: { $ne: post._id },
@@ -507,7 +443,7 @@ const updatePost = async (req, res, next) => {
       });
 
       if (!usedElsewhere) {
-        removeFile(item.url);
+        await removeFile(item);
       }
     }
 
@@ -519,9 +455,9 @@ const updatePost = async (req, res, next) => {
       data: post.toCardJSON(req.user._id),
     });
   } catch (err) {
-    // Remove newly uploaded files if the update failed
-    for (const file of files) {
-      removeFile(`/uploads/${file.filename}`);
+    // Clean up newly uploaded Cloudinary files if update fails.
+    for (const media of uploadedMedia) {
+      await removeFile(media);
     }
 
     next(err);
@@ -540,27 +476,28 @@ const deletePost = async (req, res, next) => {
       });
     }
 
-    if (
-      post.author.toString() !== req.user._id.toString()
-    ) {
+    if (post.author.toString() !== req.user._id.toString()) {
       return res.status(403).json({
         success: false,
         message: "You can only delete your own posts.",
       });
     }
 
+    const postMedia = (post.media || []).map((item) => ({
+      type: item.type,
+      url: item.url,
+    }));
+
     await post.deleteOne();
 
-    // Delete media only when no other post references it
-    if (post.media && post.media.length > 0) {
-      for (const media of post.media) {
-        const usedElsewhere = await Post.exists({
-          "media.url": media.url,
-        });
+    // Delete media only when no other post references it.
+    for (const media of postMedia) {
+      const usedElsewhere = await Post.exists({
+        "media.url": media.url,
+      });
 
-        if (!usedElsewhere) {
-          removeFile(media.url);
-        }
+      if (!usedElsewhere) {
+        await removeFile(media);
       }
     }
 
